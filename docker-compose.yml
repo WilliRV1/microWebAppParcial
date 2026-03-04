@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # ---- Bases de datos (cada microservicio tiene su propia DB) ----
+  db_users:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: myflaskapp
+    volumes:
+      - ./init_users.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db_products:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: myflaskapp_products
+    volumes:
+      - ./init_products.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db_orders:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: myflaskapp_orders
+    volumes:
+      - ./init_orders.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---- Microservicios ----
+  microusers:
+    build: ./microUsers
+    ports:
+      - "5002:5002"
+    depends_on:
+      db_users:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    environment:
+      MYSQL_HOST: db_users
+      CONSUL_URL: http://consul:8500
+      SERVICE_NAME: microusers
+      SERVICE_PORT: 5002
+
+  microproducts:
+    build: ./microProducts
+    ports:
+      - "5003:5003"
+    depends_on:
+      db_products:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    environment:
+      MYSQL_HOST: db_products
+      CONSUL_URL: http://consul:8500
+      SERVICE_NAME: microproducts
+      SERVICE_PORT: 5003
+
+  microorders:
+    build: ./microOrders
+    ports:
+      - "5004:5004"
+    depends_on:
+      db_orders:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    environment:
+      MYSQL_HOST: db_orders
+      PRODUCTS_SERVICE_URL: http://microproducts:5003
+      CONSUL_URL: http://consul:8500
+      SERVICE_NAME: microorders
+      SERVICE_PORT: 5004
+
+  # ---- Consul Service Discovery ----
+  consul:
+    image: consul:1.15
+    ports:
+      - "8500:8500"
+    command: agent -dev -client=0.0.0.0
+
+  # ---- Frontend ----
+  frontend:
+    build: ./frontend
+    ports:
+      - "5001:5001"
+    depends_on:
+      - microusers
+      - microproducts
+      - microorders

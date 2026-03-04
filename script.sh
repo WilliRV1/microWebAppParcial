@@ -1,27 +1,37 @@
 #!/bin/bash
 
-# Install MySQL
-echo "Installing MySQL"
+echo "=== Instalando Docker ==="
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
 
-debconf-set-selections <<< 'mysql-server mysql-server/root_password password root'
-debconf-set-selections <<< 'mysql-server mysql-server/root_password_again password root'
+# Agregar clave GPG de Docker
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
 
-sudo apt update
-sudo apt install mysql-server -y
-sudo systemctl start mysql.service
+# Agregar repositorio de Docker
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
+  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 
-#Create and fill Database
-echo "Creating and filling database"
-sudo mysql -h localhost -u root -proot < /home/vagrant/init.sql
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-#Adding permissions to remote access
-echo "Adding permissions to remote access"
-sudo sed -i 's/127.0.0.1/0.0.0.0/g' /etc/mysql/mysql.conf.d/mysqld.cnf
-sudo systemctl restart mysql.service
+# Agregar vagrant al grupo docker
+sudo usermod -aG docker vagrant
 
-# Instal Python Flask and Flask-MySQLdb
-sudo apt install python3-dev default-libmysqlclient-dev build-essential pkg-config mysql-client python3-pip -y
-pip3 install Flask==2.3.3
-pip3 install flask-cors
-pip3 install Flask-MySQLdb
-pip install Flask-SQLAlchemy
+echo "=== Docker instalado ==="
+docker --version
+docker compose version
+
+echo "=== Levantando servicios con Docker Compose ==="
+cd /home/vagrant/microWebAppParcial
+sudo docker compose up -d --build
+
+echo "=== Listo! Servicios corriendo ==="
+echo "Frontend: http://192.168.80.3:5001"
+echo "microUsers: http://192.168.80.3:5002"
+echo "microProducts: http://192.168.80.3:5003"
+echo "microOrders: http://192.168.80.3:5004"
+echo "Consul UI: http://192.168.80.3:8500"
